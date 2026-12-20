@@ -19,10 +19,10 @@ import {
   HERO_TEMPLE_SEDAN_URL,
   POPULAR_ROUTES,
   SERVICES,
-  TAMIL_NADU_LOCATIONS,
   estimateDistanceKm,
 } from '../data/fleetData';
 import { RoutePreset, ServiceItem, TripType, Vehicle, VehicleCategory } from '../types/cab';
+import { LocationInput } from './LocationInput';
 import { PeacockMotif } from './PeacockMotif';
 import { RiderAvatar } from './RiderAvatar';
 
@@ -95,13 +95,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const handleInstantBook = () => {
+    const cleanPickup = quickPickup.trim() || 'T. Nagar, Chennai';
+    const cleanDropoff = quickDropoff.trim() || 'Chennai International Airport (MAA)';
     const recVehicle =
       quickTripType === 'outstation' ? vehicles[2] || vehicles[0] : vehicles[0];
     onQuickBook(recVehicle, quickTripType, {
       id: 'home-instant-quote',
-      from: quickPickup,
-      to: quickDropoff,
-      distanceKm: estimatedKm,
+      from: cleanPickup,
+      to: cleanDropoff,
+      distanceKm: estimateDistanceKm(cleanPickup, cleanDropoff),
       duration: `${Math.max(25, Math.round(estimatedKm * 1.3))}m`,
       tripType: quickTripType,
       recommendedVehicleId: recVehicle.id,
@@ -378,24 +380,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   })}
                 </div>
 
-                {/* Frosted Pill Route Selectors & Rotating Swap Orb */}
-                <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                {/* Custom Pickup & Drop-off Inputs with Quick Suggestions */}
+                <div className="relative z-30 mt-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
                   <div className="sm:col-span-5">
                     <label className="sr-only" htmlFor="home-pickup">
                       Pickup location
                     </label>
-                    <select
+                    <LocationInput
                       id="home-pickup"
                       value={quickPickup}
-                      onChange={(e) => setQuickPickup(e.target.value)}
-                      className="liquid-pill w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-[#171923] focus:outline-none focus:ring-2 focus:ring-[#6A4DF5]/35"
-                    >
-                      {TAMIL_NADU_LOCATIONS.map((loc) => (
-                        <option key={loc} value={loc}>
-                          From: {loc}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setQuickPickup}
+                      placeholder="Enter pickup location"
+                      prefix="From"
+                      iconColorClass="text-[#6A4DF5]"
+                    />
                   </div>
 
                   <div className="sm:col-span-1 flex justify-center">
@@ -420,18 +418,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     <label className="sr-only" htmlFor="home-dropoff">
                       Drop-off destination
                     </label>
-                    <select
+                    <LocationInput
                       id="home-dropoff"
                       value={quickDropoff}
-                      onChange={(e) => setQuickDropoff(e.target.value)}
-                      className="liquid-pill w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-[#171923] focus:outline-none focus:ring-2 focus:ring-[#6A4DF5]/35"
-                    >
-                      {TAMIL_NADU_LOCATIONS.map((loc) => (
-                        <option key={loc} value={loc}>
-                          To: {loc}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setQuickDropoff}
+                      placeholder="Enter drop-off location"
+                      prefix="To"
+                      iconColorClass="text-[#38B2AE]"
+                    />
                   </div>
                 </div>
 

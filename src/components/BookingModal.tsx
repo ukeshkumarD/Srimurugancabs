@@ -15,10 +15,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BRAND_LOGO_URL,
   PROMO_OFFERS,
-  TAMIL_NADU_LOCATIONS,
   estimateDistanceKm,
 } from '../data/fleetData';
 import { Booking, RoutePreset, TripType, Vehicle } from '../types/cab';
+import { LocationInput } from './LocationInput';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -423,23 +423,25 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   })}
                 </div>
 
-                {/* Pickup & Drop-off Locations */}
-                <div className="liquid-glass-aqua mt-4 rounded-[22px] p-3.5 space-y-3">
+                {/* Pickup & Drop-off Locations (Custom or Preset) */}
+                <div className="relative z-30 liquid-glass-aqua mt-4 rounded-[22px] p-3.5 space-y-3">
                   <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4B5264] mb-1">
+                    <label
+                      htmlFor="modal-pickup"
+                      className="block text-[11.5px] font-semibold text-[#4B5264] mb-1"
+                    >
                       Pickup Location
                     </label>
-                    <select
+                    <LocationInput
+                      id="modal-pickup"
                       value={pickup}
-                      onChange={(e) => setPickup(e.target.value)}
-                      className="liquid-pill w-full h-10 px-3.5 rounded-full text-[13.5px] font-medium text-[#171923] focus:outline-none focus:ring-2 focus:ring-[#6A4DF5]/35"
-                    >
-                      {TAMIL_NADU_LOCATIONS.map((loc) => (
-                        <option key={loc} value={loc}>
-                          {loc}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setPickup}
+                      placeholder="Type any pickup address, city, or landmark"
+                      prefix="Pickup Location"
+                      required
+                      iconColorClass="text-[#6A4DF5]"
+                      inputClassName="text-[13.5px]"
+                    />
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
@@ -462,20 +464,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11.5px] font-semibold text-[#4B5264] mb-1">
+                    <label
+                      htmlFor="modal-dropoff"
+                      className="block text-[11.5px] font-semibold text-[#4B5264] mb-1"
+                    >
                       Drop-off Destination
                     </label>
-                    <select
+                    <LocationInput
+                      id="modal-dropoff"
                       value={dropoff}
-                      onChange={(e) => setDropoff(e.target.value)}
-                      className="liquid-pill w-full h-10 px-3.5 rounded-full text-[13.5px] font-medium text-[#171923] focus:outline-none focus:ring-2 focus:ring-[#6A4DF5]/35"
-                    >
-                      {TAMIL_NADU_LOCATIONS.map((loc) => (
-                        <option key={loc} value={loc}>
-                          {loc}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setDropoff}
+                      placeholder="Type any drop-off address, city, or landmark"
+                      prefix="Drop-off Destination"
+                      required
+                      iconColorClass="text-[#38B2AE]"
+                      inputClassName="text-[13.5px]"
+                    />
                   </div>
                 </div>
 
