@@ -1,0 +1,69 @@
+{
+  "entities": {
+    "VehicleTariff": {
+      "title": "VehicleTariff",
+      "description": "Pricing configuration for a single Sri Murugan Cabs vehicle category.",
+      "type": "object",
+      "properties": {
+        "ratePerKm": {
+          "type": "number",
+          "description": "Per-kilometer fare in INR (5 to 150)."
+        },
+        "baseFare": {
+          "type": "number",
+          "description": "Base fare in INR (0 to 5000)."
+        },
+        "driverAllowancePerDay": {
+          "type": "number",
+          "description": "Driver bata per day in INR (0 to 5000)."
+        }
+      },
+      "required": ["ratePerKm", "baseFare", "driverAllowancePerDay"]
+    },
+    "TariffConfig": {
+      "title": "TariffConfig",
+      "description": "Public fleet tariff configuration managed exclusively by verified administrators.",
+      "type": "object",
+      "properties": {
+        "rates": {
+          "type": "object",
+          "description": "Map of vehicle IDs (sedan, suv, innova, tempo) to VehicleTariff objects."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last admin update."
+        }
+      },
+      "required": ["rates", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role marker."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/public_config/{configId}": {
+      "schema": { "$ref": "#/entities/TariffConfig" },
+      "description": "Publicly readable, admin-only writable fleet pricing configuration document (/public_config/tariffs)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry readable only by the matching user or existing admin; immutable from client SDKs."
+    }
+  }
+}

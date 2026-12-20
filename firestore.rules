@@ -1,0 +1,90 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ukesh7098@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidVehicleTariff(t) {
+      return t is map &&
+        t.keys().hasAll(['ratePerKm', 'baseFare', 'driverAllowancePerDay']) &&
+        t.keys().hasOnly(['ratePerKm', 'baseFare', 'driverAllowancePerDay']) &&
+        (t.ratePerKm is int || t.ratePerKm is float) &&
+        t.ratePerKm >= 5 && t.ratePerKm <= 150 &&
+        (t.baseFare is int || t.baseFare is float) &&
+        t.baseFare >= 0 && t.baseFare <= 5000 &&
+        (t.driverAllowancePerDay is int || t.driverAllowancePerDay is float) &&
+        t.driverAllowancePerDay >= 0 && t.driverAllowancePerDay <= 5000;
+    }
+
+    function isValidTariffConfig(data) {
+      return data is map &&
+        data.keys().hasAll(['rates', 'updatedAt']) &&
+        data.keys().hasOnly(['rates', 'updatedAt']) &&
+        data.updatedAt == request.time &&
+        data.rates is map &&
+        data.rates.keys().hasAll(['sedan', 'suv', 'innova', 'tempo']) &&
+        data.rates.keys().hasOnly(['sedan', 'suv', 'innova', 'tempo']) &&
+        isValidVehicleTariff(data.rates.sedan) &&
+        isValidVehicleTariff(data.rates.suv) &&
+        isValidVehicleTariff(data.rates.innova) &&
+        isValidVehicleTariff(data.rates.tempo);
+    }
+
+    // Public tariff document (/public_config/tariffs): readable by riders, writable only by verified admins
+    match /public_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'tariffs';
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(configId) &&
+        configId == 'tariffs' &&
+        isValidTariffConfig(incoming());
+      allow update: if isAdmin() &&
+        isValidId(configId) &&
+        configId == 'tariffs' &&
+        isValidTariffConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rates', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Admin allowlist registry: read-only self-check, no client mutations
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}
