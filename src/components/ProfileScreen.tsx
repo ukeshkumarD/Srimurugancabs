@@ -3,10 +3,14 @@ import {
   ChevronRight,
   Headphones,
   Heart,
+  Lock,
+  LogIn,
+  LogOut,
   MapPin,
   Phone,
   ShieldCheck,
 } from 'lucide-react';
+import { User } from 'firebase/auth';
 import { motion } from 'motion/react';
 import { BRAND_LOGO_URL } from '../data/fleetData';
 import { Booking, Vehicle } from '../types/cab';
@@ -16,9 +20,13 @@ interface ProfileScreenProps {
   vehicles: Vehicle[];
   favoriteIds: string[];
   bookings: Booking[];
+  authUser: User | null;
+  isAdmin?: boolean;
   onSelectVehicle: (vehicle: Vehicle) => void;
   onQuickBookSavedPlace: (destination: string) => void;
   onOpenAdminPortal: () => void;
+  onOpenLogin: () => void;
+  onSignOut: () => void;
 }
 
 const SAVED_PLACES = [
@@ -31,9 +39,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   vehicles,
   favoriteIds,
   bookings,
+  authUser,
+  isAdmin = false,
   onSelectVehicle,
   onQuickBookSavedPlace,
   onOpenAdminPortal,
+  onOpenLogin,
+  onSignOut,
 }) => {
   const favoriteVehicles = vehicles.filter((v) => favoriteIds.includes(v.id));
   const completedCount = bookings.filter((b) => b.status === 'completed').length;
@@ -57,16 +69,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
               className="liquid-glass-iridescent rounded-[28px] p-5"
             >
-              <div className="flex items-center gap-4">
-                <RiderAvatar size="lg" />
-                <div>
-                  <h2 className="text-[21px] font-bold text-[#171923]">
-                    Priya Sundaram
-                  </h2>
-                  <p className="text-[13.5px] text-[#4E5568]">
-                    +91 98409 72145 · Chennai, Tamil Nadu
-                  </p>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-4 min-w-0">
+                  <RiderAvatar
+                    size="lg"
+                    photoUrl={authUser?.photoURL}
+                    displayName={authUser?.displayName}
+                  />
+                  <div className="min-w-0">
+                    <h2 className="text-[21px] font-bold text-[#171923] truncate">
+                      {authUser?.displayName || 'Guest Rider'}
+                    </h2>
+                    <p className="text-[13.5px] text-[#4E5568] truncate">
+                      {authUser?.email || 'Browsing without an account · Tamil Nadu'}
+                    </p>
+                  </div>
                 </div>
+                {authUser ? (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="liquid-pill h-9 px-3.5 rounded-full text-[12.5px] font-semibold text-[#C23E4B] inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="liquid-btn-primary h-9 px-4 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign In</span>
+                  </button>
+                )}
               </div>
 
               <div className="mt-5 pt-4 border-t border-white/60 grid grid-cols-3 gap-3 text-center">
@@ -90,6 +127,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 ))}
               </div>
             </motion.div>
+
+            {/* Admin Console Shortcut — Strictly Visible Only to Verified Admins */}
+            {isAdmin && (
+              <motion.button
+                type="button"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.985 }}
+                onClick={onOpenAdminPortal}
+                className="w-full rounded-[26px] p-4 sm:p-5 bg-[#0F172A] text-white flex items-center justify-between gap-3 text-left shadow-[0_18px_40px_rgba(15,23,42,0.22)] border border-white/10"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#6A4DF5] to-[#38B2AE] flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5 text-white" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[15.5px] font-bold text-white truncate">
+                      Open Admin Console
+                    </p>
+                    <p className="text-[12.5px] text-slate-300 truncate">
+                      Manage ₹/km rates, base fare &amp; fleet pricing
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#5EEAD4] shrink-0" />
+              </motion.button>
+            )}
 
             {/* Saved Favorite Cabs */}
             <motion.div
@@ -251,9 +316,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <button
             type="button"
             onClick={onOpenAdminPortal}
-            className="hover:text-[#6A4DF5] underline-offset-2 hover:underline transition-colors"
+            className="inline-flex items-center gap-1 hover:text-[#6A4DF5] underline-offset-2 hover:underline transition-colors"
           >
-            Admin Portal
+            <Lock className="w-3 h-3" />
+            <span>Admin Login</span>
           </button>
         </div>
       </div>

@@ -29,6 +29,8 @@ import { RiderAvatar } from './RiderAvatar';
 interface HomeScreenProps {
   vehicles: Vehicle[];
   unreadNotificationsCount: number;
+  userDisplayName?: string | null;
+  userPhotoUrl?: string | null;
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
   onSearchSubmit: (query: string) => void;
@@ -40,6 +42,8 @@ interface HomeScreenProps {
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   vehicles,
   unreadNotificationsCount,
+  userDisplayName,
+  userPhotoUrl,
   onOpenNotifications,
   onOpenProfile,
   onSearchSubmit,
@@ -155,7 +159,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6A4DF5]"
             aria-label="Open profile"
           >
-            <RiderAvatar size="sm" />
+            <RiderAvatar
+              size="sm"
+              photoUrl={userPhotoUrl}
+              displayName={userDisplayName}
+            />
           </motion.button>
 
           <form onSubmit={handleSearch} className="flex-1">
@@ -240,9 +248,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onClick={onOpenProfile}
             className="liquid-pill flex items-center gap-2.5 pl-1.5 pr-4 py-1 rounded-full"
           >
-            <RiderAvatar size="sm" />
+            <RiderAvatar
+              size="sm"
+              photoUrl={userPhotoUrl}
+              displayName={userDisplayName}
+            />
             <span className="text-sm font-semibold text-[#171923] whitespace-nowrap">
-              Priya Sundaram
+              {userDisplayName || 'Guest Rider'}
             </span>
           </motion.button>
         </div>

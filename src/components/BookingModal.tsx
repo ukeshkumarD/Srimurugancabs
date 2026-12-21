@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
   Calendar,
-  CheckCircle2,
   Clock,
   MapPin,
   Phone,
@@ -19,6 +18,15 @@ import {
 } from '../data/fleetData';
 import { Booking, RoutePreset, TripType, Vehicle } from '../types/cab';
 import { LocationInput } from './LocationInput';
+import {
+  MURUGAN_FLYING_URL,
+  MuruganConfirmedCrest,
+  MuruganFlightOverlay,
+} from './MuruganFlightAnimation';
+import {
+  playPeacockDoubleCall,
+  stopPeacockDoubleCall,
+} from '../utils/peacockSound';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -61,14 +69,52 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [appliedPromoCode, setAppliedPromoCode] = useState(initialPromoCode);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+  const [flightPlayKey, setFlightPlayKey] = useState(0);
+  const [isSoundMuted, setIsSoundMuted] = useState(false);
   const [swapCount, setSwapCount] = useState(0);
 
+  const triggerBlessing = useCallback(() => {
+    setFlightPlayKey(Date.now());
+    if (!isSoundMuted) {
+      playPeacockDoubleCall();
+    }
+  }, [isSoundMuted]);
+
+  const handleDismissBlessing = useCallback(() => {
+    setFlightPlayKey(0);
+    stopPeacockDoubleCall();
+  }, []);
+
+  const handleToggleMute = useCallback(() => {
+    const nextMuted = !isSoundMuted;
+    setIsSoundMuted(nextMuted);
+    if (nextMuted) {
+      stopPeacockDoubleCall();
+    } else {
+      playPeacockDoubleCall();
+    }
+  }, [isSoundMuted]);
+
   useEffect(() => {
-    if (!isOpen) return;
+    return () => {
+      stopPeacockDoubleCall();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      stopPeacockDoubleCall();
+      return;
+    }
+    // Preload transparent Lord Murugan asset so the flying animation plays instantly
+    const img = new Image();
+    img.src = MURUGAN_FLYING_URL;
+
     setSelectedVehicleId(initialVehicle.id);
     setTripType(initialPreset ? initialPreset.tripType : initialTripType);
     setRoundTrip(false);
     setConfirmedBooking(null);
+    setFlightPlayKey(0);
     setPromoInput(initialPromoCode);
     setAppliedPromoCode(initialPromoCode);
     setPromoFeedback(null);
@@ -182,6 +228,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     onBookingConfirmed(newBooking);
     setConfirmedBooking(newBooking);
+    triggerBlessing();
   };
 
   return (
@@ -204,7 +251,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             exit={{ y: 36, opacity: 0, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 360, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-[32px] sm:rounded-[32px]"
+            className="liquid-glass no-scrollbar w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-[32px] sm:rounded-[32px]"
           >
             <div className="sm:hidden pt-3 pb-1 flex justify-center">
               <div className="w-10 h-1.5 rounded-full bg-white/80" />
@@ -215,46 +262,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                className="p-6 sm:p-7"
+                className="p-5 sm:p-6"
               >
                 <div className="flex items-center justify-between">
                   <img
                     src={BRAND_LOGO_URL}
                     alt="SM Cabs"
                     referrerPolicy="no-referrer"
-                    className="h-11 w-auto object-contain drop-shadow-[0_2px_6px_rgba(23,25,35,0.12)]"
+                    className="h-10 w-auto object-contain drop-shadow-[0_2px_6px_rgba(23,25,35,0.12)]"
                   />
                   <button
                     type="button"
                     onClick={onClose}
-                    className="liquid-pill w-10 h-10 rounded-full flex items-center justify-center text-[#171923]"
+                    className="liquid-pill w-9 h-9 rounded-full flex items-center justify-center text-[#171923]"
                     aria-label="Close confirmation"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-4.5 h-4.5" />
                   </button>
                 </div>
 
-                <div className="mt-5 text-center relative">
-                  <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
-                    <motion.span
-                      initial={{ scale: 0.7, opacity: 0.8 }}
-                      animate={{ scale: [1, 1.55], opacity: [0.65, 0] }}
-                      transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
-                      className="absolute inset-0 rounded-full border-2 border-[#6A4DF5]"
-                    />
-                    <motion.div
-                      initial={{ scale: 0, rotate: -40 }}
-                      animate={{ scale: 1, rotate: 0 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-                      className="liquid-btn-secondary w-14 h-14 rounded-full flex items-center justify-center relative z-10"
-                    >
-                      <CheckCircle2 className="w-8 h-8 text-white" />
-                    </motion.div>
-                  </div>
-                  <h2 className="text-[25px] font-bold text-[#171923] mt-3.5">
+                <div className="mt-1 text-center relative">
+                  <MuruganConfirmedCrest onReplay={triggerBlessing} />
+                  <h2 className="text-[24px] font-bold text-[#171923] mt-2">
                     Ride Confirmed
                   </h2>
-                  <p className="text-[13.5px] text-[#596072] mt-1 tabular-nums">
+                  <p className="text-[13px] text-[#596072] mt-0.5 tabular-nums">
                     Booking ID {confirmedBooking.id} · Share OTP at pickup
                   </p>
                 </div>
@@ -263,7 +295,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   initial={{ y: 14, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 0.12, duration: 0.35 }}
-                  className="liquid-glass-iridescent mt-5 rounded-[24px] p-5"
+                  className="liquid-glass-iridescent mt-4 rounded-[22px] p-4 sm:p-5"
                 >
                   <div className="flex items-center justify-between pb-3.5 border-b border-white/60">
                     <div>
@@ -622,6 +654,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </form>
             )}
           </motion.div>
+          {confirmedBooking && (
+            <MuruganFlightOverlay
+              playKey={flightPlayKey}
+              isMuted={isSoundMuted}
+              onToggleMute={handleToggleMute}
+              onDismiss={handleDismissBlessing}
+            />
+          )}
         </motion.div>
       )}
     </AnimatePresence>

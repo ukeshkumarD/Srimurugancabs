@@ -61,7 +61,7 @@ export interface RoutePreset {
   recommendedVehicleId: string;
 }
 
-export type BookingStatus = 'upcoming' | 'completed' | 'cancelled';
+export type BookingStatus = 'upcoming' | 'ongoing' | 'completed' | 'cancelled';
 
 export interface Booking {
   id: string;
@@ -87,6 +87,14 @@ export interface Booking {
   driverPhone: string;
   plateNumber: string;
   createdAt: string;
+  ownerId?: string;
+  customerName?: string;
+  customerEmail?: string;
+  syncedToCloud?: boolean;
+  liveLat?: number;
+  liveLng?: number;
+  liveHeading?: number;
+  liveUpdatedAt?: string;
 }
 
 export interface NotificationItem {

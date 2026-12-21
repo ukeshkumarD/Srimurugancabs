@@ -54,6 +54,102 @@
         }
       },
       "required": ["role", "createdAt"]
+    },
+    "AdminEmailEntry": {
+      "title": "AdminEmailEntry",
+      "description": "Email-based extra administrator grant managed exclusively by the verified owner account.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Lowercase Google email address granted Admin Console access."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name or role note (e.g., Manager, Dispatch Head)."
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the owner admin who added this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was granted."
+        }
+      },
+      "required": ["email", "label", "addedBy", "createdAt"]
+    },
+    "RideBooking": {
+      "title": "RideBooking",
+      "description": "Customer cab booking persisted for rider history and live Admin Console tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 128 },
+        "vehicleId": { "type": "string", "enum": ["sedan", "suv", "innova", "tempo"] },
+        "vehicleName": { "type": "string", "maxLength": 80 },
+        "tripType": { "type": "string", "enum": ["local", "outstation", "airport", "railway"] },
+        "roundTrip": { "type": "boolean" },
+        "pickup": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dropoff": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 30 },
+        "time": { "type": "string", "maxLength": 20 },
+        "distanceKm": { "type": "number" },
+        "ratePerKm": { "type": "number" },
+        "baseFare": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 40 },
+        "totalFare": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "ongoing", "completed", "cancelled"] },
+        "otp": { "type": "string", "maxLength": 10 },
+        "driverName": { "type": "string", "maxLength": 80 },
+        "driverRating": { "type": "number" },
+        "driverPhone": { "type": "string", "maxLength": 30 },
+        "plateNumber": { "type": "string", "maxLength": 30 },
+        "liveLat": { "type": "number", "description": "Optional live vehicle latitude (-90 to 90)." },
+        "liveLng": { "type": "number", "description": "Optional live vehicle longitude (-180 to 180)." },
+        "liveHeading": { "type": "number", "description": "Optional vehicle bearing in degrees (0 to 360)." },
+        "liveUpdatedAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp of last GPS update." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "customerName",
+        "customerEmail",
+        "vehicleId",
+        "vehicleName",
+        "tripType",
+        "roundTrip",
+        "pickup",
+        "dropoff",
+        "date",
+        "time",
+        "distanceKm",
+        "ratePerKm",
+        "baseFare",
+        "discountAmount",
+        "promoCode",
+        "totalFare",
+        "status",
+        "otp",
+        "driverName",
+        "driverRating",
+        "driverPhone",
+        "plateNumber",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -64,6 +160,14 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Administrator registry readable only by the matching user or existing admin; immutable from client SDKs."
+    },
+    "/admin_emails/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminEmailEntry" },
+      "description": "Owner-managed email allowlist for granting extra Google accounts access to the Admin Console."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/RideBooking" },
+      "description": "Customer cab bookings visible to their owning verified customer and all verified administrators."
     }
   }
 }

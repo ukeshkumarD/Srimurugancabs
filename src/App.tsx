@@ -4,8 +4,10 @@ import {
   Heart,
   History,
   Home,
+  Lock,
   Phone,
   Plus,
+  ShieldCheck,
   User,
 } from 'lucide-react';
 import { User as FirebaseUser } from 'firebase/auth';
@@ -14,10 +16,11 @@ import { BookRideScreen } from './components/BookRideScreen';
 import { BookingModal } from './components/BookingModal';
 import { HistoryScreen } from './components/HistoryScreen';
 import { HomeScreen } from './components/HomeScreen';
+import { LoginScreen } from './components/LoginScreen';
 import { NotificationsSheet } from './components/NotificationsSheet';
 import { OffersScreen } from './components/OffersScreen';
 import { ProfileScreen } from './components/ProfileScreen';
-import { SettingsScreen } from './components/SettingsScreen';
+import { AdminPortalScreen } from './components/AdminPortalScreen';
 import { VehicleDetailScreen } from './components/VehicleDetailScreen';
 import {
   BRAND_LOGO_URL,
@@ -26,8 +29,12 @@ import {
   VEHICLES,
 } from './data/fleetData';
 import {
+  cancelMyBookingInFirestore,
   checkUserIsAdmin,
+  createBookingRecord,
+  signOutAdmin,
   subscribeToAuthState,
+  subscribeToMyBookings,
   subscribeToPublicTariffs,
 } from './firebase';
 import {
@@ -103,7 +110,12 @@ function loadInitialFavorites(): string[] {
 function isAdminRouteRequested(): boolean {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
-  return window.location.hash === '#admin' || params.get('admin') === '1';
+  const path = window.location.pathname.replace(/\/+$/, '');
+  return (
+    path === '/admin' ||
+    window.location.hash === '#admin' ||
+    params.get('admin') === '1'
+  );
 }
 
 export default function App() {
@@ -118,6 +130,7 @@ export default function App() {
   const [vehicles, setVehicles] = useState<Vehicle[]>(loadInitialVehicles);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(loadInitialFavorites);
   const [bookings, setBookings] = useState<Booking[]>(loadInitialBookings);
+  const [cloudBookings, setCloudBookings] = useState<Booking[]>([]);
   const [notifications, setNotifications] =
     useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -126,6 +139,14 @@ export default function App() {
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isCheckingAdmin, setIsCheckingAdmin] = useState(false);
+  const [enteredAsGuest, setEnteredAsGuest] = useState(false);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   const [bookingModalState, setBookingModalState] = useState<{
     isOpen: boolean;
@@ -193,6 +214,25 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  // Subscribe to signed-in rider's live bookings from Firestore
+  useEffect(() => {
+    const uid = authUser?.uid;
+    const verified = authUser?.emailVerified;
+    if (!uid || !verified) {
+      setCloudBookings([]);
+      return;
+    }
+    const unsubscribe = subscribeToMyBookings(
+      uid,
+      VEHICLES,
+      (items) => setCloudBookings(items),
+      () => {
+        // Leave local bookings intact on transient errors
+      }
+    );
+    return unsubscribe;
+  }, [authUser?.uid, authUser?.emailVerified]);
 
   // Support #admin hash routing
   useEffect(() => {
@@ -292,8 +332,34 @@ export default function App() {
     });
   };
 
+  const mergedBookings = (() => {
+    if (!authUser) return bookings;
+    const cloudIds = new Set(cloudBookings.map((b) => b.id));
+    const localOnly = bookings.filter((b) => !cloudIds.has(b.id) && !b.syncedToCloud);
+    return [...cloudBookings, ...localOnly].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+  })();
+
   const handleBookingConfirmed = (newBooking: Booking) => {
-    setBookings((prev) => [newBooking, ...prev]);
+    const enrichedBooking: Booking = authUser
+      ? {
+          ...newBooking,
+          ownerId: authUser.uid,
+          customerName: authUser.displayName || 'Customer',
+          customerEmail: authUser.email || '',
+          syncedToCloud: Boolean(authUser.emailVerified),
+        }
+      : newBooking;
+
+    setBookings((prev) => [enrichedBooking, ...prev]);
+
+    if (authUser && authUser.emailVerified) {
+      void createBookingRecord(enrichedBooking, authUser).catch(() => {
+        // Keep local copy if offline/transient failure
+      });
+    }
+
     setNotifications((prev) => [
       {
         id: `notif-${Date.now()}`,
@@ -308,9 +374,15 @@ export default function App() {
   };
 
   const handleCancelBooking = (bookingId: string) => {
+    const isCloud = cloudBookings.some((b) => b.id === bookingId);
     setBookings((prev) =>
       prev.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
     );
+    if (isCloud) {
+      void cancelMyBookingInFirestore(bookingId).catch(() => {
+        // Optimistic update already visible
+      });
+    }
   };
 
   const handleRebook = (vehicle: Vehicle, booking: Booking) => {
@@ -437,8 +509,22 @@ export default function App() {
   const handleTabSelect = (tab: AppTab) => {
     setDetailVehicle(null);
     setActiveTab(tab);
-    if (tab !== 'settings' && window.location.hash === '#admin') {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (tab !== 'settings') {
+      const cleanPath =
+        window.location.pathname.replace(/\/+$/, '') === '/admin'
+          ? '/'
+          : window.location.pathname;
+      const params = new URLSearchParams(window.location.search);
+      params.delete('admin');
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const hash = window.location.hash === '#admin' ? '' : window.location.hash;
+      if (
+        cleanPath !== window.location.pathname ||
+        query !== window.location.search ||
+        hash !== window.location.hash
+      ) {
+        window.history.replaceState(null, '', `${cleanPath}${query}${hash}`);
+      }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -451,8 +537,82 @@ export default function App() {
     ? `detail-${activeDetailVehicle.id}`
     : `tab-${activeTab}`;
 
+  const handleRiderSignOut = async () => {
+    await signOutAdmin();
+    setEnteredAsGuest(false);
+    setDetailVehicle(null);
+    setActiveTab('home');
+  };
+
+  const quotaBanner = gmpQuotaExceeded ? (
+    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+      <span>
+        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <a
+          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline font-semibold text-amber-950 hover:text-amber-800"
+        >
+          maps developer site
+        </a>{' '}
+        for instructions to update your account.
+      </span>
+    </div>
+  ) : null;
+
+  if (activeTab === 'settings') {
+    return (
+      <MotionConfig reducedMotion="user">
+        {quotaBanner}
+        <AdminPortalScreen
+          vehicles={vehicles}
+          authReady={authReady}
+          authUser={authUser}
+          isAdmin={isAdmin}
+          isCheckingAdmin={isCheckingAdmin}
+          onExitAdmin={() => handleTabSelect('home')}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-gradient-to-br from-[#F1ECE8] via-[#E8ECF2] to-[#E2EBF0]">
+        <div className="liquid-glass rounded-[28px] px-8 py-7 text-center">
+          <img
+            src={BRAND_LOGO_URL}
+            alt="SM Cabs"
+            referrerPolicy="no-referrer"
+            className="h-12 w-auto mx-auto object-contain animate-pulse"
+          />
+          <p className="mt-3 text-[13.5px] font-semibold text-[#4B5264]">
+            Loading Sri Murugan Cabs...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser && !enteredAsGuest) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <LoginScreen
+          onContinueAsGuest={() => setEnteredAsGuest(true)}
+          onLoginSuccess={() => setActiveTab('home')}
+          onOpenAdminPortal={() => {
+            window.history.replaceState(null, '', `${window.location.pathname}#admin`);
+            setActiveTab('settings');
+          }}
+        />
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
+      {quotaBanner}
       <div className="min-h-dvh relative text-[#171923] lg:flex bg-gradient-to-br from-[#F1ECE8] via-[#E8ECF2] to-[#E2EBF0] overflow-x-clip">
         {/* Ambient Studio Prismatic Refraction Orbs behind Frosted Glass Panels */}
         <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
@@ -541,6 +701,18 @@ export default function App() {
                 <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
                 <span>Quick Book Cab</span>
               </motion.button>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => handleTabSelect('settings')}
+                  className="mt-2.5 w-full h-10 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#5EEAD4]" />
+                  <span>Admin Console</span>
+                  <Lock className="w-3 h-3 text-slate-300" />
+                </button>
+              )}
             </div>
 
             {/* Bottom 24/7 Dispatch Card */}
@@ -587,6 +759,8 @@ export default function App() {
                 <HomeScreen
                   vehicles={vehicles}
                   unreadNotificationsCount={unreadCount}
+                  userDisplayName={authUser?.displayName}
+                  userPhotoUrl={authUser?.photoURL}
                   onOpenNotifications={() => setIsNotificationsOpen(true)}
                   onOpenProfile={() => handleTabSelect('profile')}
                   onSearchSubmit={handleSearchSubmit}
@@ -614,30 +788,28 @@ export default function App() {
               ) : activeTab === 'history' ? (
                 <HistoryScreen
                   vehicles={vehicles}
-                  bookings={bookings}
+                  bookings={mergedBookings}
                   onCancelBooking={handleCancelBooking}
                   onRebook={handleRebook}
                   onBookNewRide={() => handleNavigateToBook('All', 'local')}
                 />
               ) : activeTab === 'offers' ? (
                 <OffersScreen onApplyOffer={handleApplyOffer} />
-              ) : activeTab === 'settings' ? (
-                <SettingsScreen
-                  vehicles={vehicles}
-                  authReady={authReady}
-                  authUser={authUser}
-                  isAdmin={isAdmin}
-                  isCheckingAdmin={isCheckingAdmin}
-                  onBack={() => handleTabSelect('home')}
-                />
               ) : (
                 <ProfileScreen
                   vehicles={vehicles}
                   favoriteIds={favoriteIds}
-                  bookings={bookings}
+                  bookings={mergedBookings}
+                  authUser={authUser}
+                  isAdmin={isAdmin}
                   onSelectVehicle={handleSelectVehicle}
                   onQuickBookSavedPlace={handleQuickBookSavedPlace}
                   onOpenAdminPortal={() => handleTabSelect('settings')}
+                  onOpenLogin={() => {
+                    setEnteredAsGuest(false);
+                    setActiveTab('home');
+                  }}
+                  onSignOut={handleRiderSignOut}
                 />
               )}
             </motion.div>
@@ -646,7 +818,7 @@ export default function App() {
 
         {/* Mobile Floating Frosted Liquid Glass Bottom Dock */}
         <AnimatePresence>
-          {!activeDetailVehicle && activeTab !== 'settings' && (
+          {!activeDetailVehicle && (
             <motion.nav
               initial={{ y: 72, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}

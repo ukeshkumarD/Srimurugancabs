@@ -5,11 +5,13 @@ import {
   ChevronDown,
   MapPin,
   Phone,
+  Radio,
   RotateCcw,
   Star,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Booking, Vehicle } from '../types/cab';
+import { LiveRideTrackerModal } from './LiveRideTrackerModal';
 
 interface HistoryScreenProps {
   vehicles: Vehicle[];
@@ -28,10 +30,17 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
 }) => {
   const [filter, setFilter] = useState<'upcoming' | 'past'>('upcoming');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [trackedBookingId, setTrackedBookingId] = useState<string | null>(null);
 
-  const upcomingBookings = bookings.filter((b) => b.status === 'upcoming');
-  const pastBookings = bookings.filter((b) => b.status !== 'upcoming');
-  const displayed = filter === 'upcoming' ? upcomingBookings : pastBookings;
+  const trackedBooking = bookings.find((b) => b.id === trackedBookingId) || null;
+
+  const activeBookings = bookings.filter(
+    (b) => b.status === 'upcoming' || b.status === 'ongoing'
+  );
+  const pastBookings = bookings.filter(
+    (b) => b.status === 'completed' || b.status === 'cancelled'
+  );
+  const displayed = filter === 'upcoming' ? activeBookings : pastBookings;
 
   return (
     <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-5 lg:pt-7 pb-24 lg:pb-12">
@@ -49,8 +58,8 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
           <div className="liquid-track flex items-center gap-1 p-1 rounded-full">
             {(
               [
-                { id: 'upcoming', label: `Upcoming (${upcomingBookings.length})` },
-                { id: 'past', label: `Completed (${pastBookings.length})` },
+                { id: 'upcoming', label: `Active (${activeBookings.length})` },
+                { id: 'past', label: `History (${pastBookings.length})` },
               ] as const
             ).map((tab) => {
               const active = filter === tab.id;
@@ -148,10 +157,12 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                                 className={`font-semibold capitalize ${
                                   booking.status === 'cancelled'
                                     ? 'text-[#C23E4B]'
+                                    : booking.status === 'ongoing'
+                                    ? 'text-[#6A4DF5]'
                                     : 'text-[#2D8E8A]'
                                 }`}
                               >
-                                {booking.status}
+                                {booking.status === 'ongoing' ? 'On Trip' : booking.status}
                               </span>
                             </div>
                             <h2 className="text-[16px] sm:text-[17px] font-bold text-[#171923] mt-0.5">
@@ -170,7 +181,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                           <p className="text-[18px] font-bold tabular-nums text-[#171923]">
                             ₹{booking.totalFare.toLocaleString('en-IN')}
                           </p>
-                          {booking.status === 'upcoming' && (
+                          {(booking.status === 'upcoming' || booking.status === 'ongoing') && (
                             <p className="text-[12px] font-bold text-[#6A4DF5] tabular-nums mt-0.5">
                               OTP {booking.otp}
                             </p>
@@ -202,9 +213,18 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                           </motion.span>
                         </button>
 
-                        <div className="flex items-center gap-2">
-                          {booking.status === 'upcoming' ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {booking.status === 'upcoming' || booking.status === 'ongoing' ? (
                             <>
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: 0.95 }}
+                                onClick={() => setTrackedBookingId(booking.id)}
+                                className="liquid-btn-secondary h-9 px-3.5 rounded-full text-[13px] font-semibold flex items-center gap-1.5"
+                              >
+                                <Radio className="w-3.5 h-3.5" />
+                                <span>Live Track</span>
+                              </motion.button>
                               <motion.a
                                 whileTap={{ scale: 0.95 }}
                                 href={`tel:${booking.driverPhone.replace(/\s+/g, '')}`}
@@ -213,13 +233,15 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                                 <Phone className="w-3.5 h-3.5" />
                                 <span>Call Driver</span>
                               </motion.a>
-                              <button
-                                type="button"
-                                onClick={() => onCancelBooking(booking.id)}
-                                className="liquid-pill h-9 px-3.5 rounded-full text-[13px] font-semibold text-[#C23E4B]"
-                              >
-                                Cancel
-                              </button>
+                              {booking.status === 'upcoming' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onCancelBooking(booking.id)}
+                                  className="liquid-pill h-9 px-3.5 rounded-full text-[13px] font-semibold text-[#C23E4B]"
+                                >
+                                  Cancel
+                                </button>
+                              )}
                             </>
                           ) : (
                             <motion.button
@@ -256,6 +278,17 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                             </span>
                           </div>
                           <div className="flex items-center justify-between">
+                            <span className="text-[#596072]">
+                              {booking.syncedToCloud ? 'Driver Contact' : 'Driver Contact (Demo)'}
+                            </span>
+                            <a
+                              href={`tel:${booking.driverPhone.replace(/\s+/g, '')}`}
+                              className="font-semibold tabular-nums text-[#6A4DF5] hover:underline"
+                            >
+                              {booking.driverPhone}
+                            </a>
+                          </div>
+                          <div className="flex items-center justify-between">
                             <span className="text-[#596072]">Vehicle Registration</span>
                             <span className="font-semibold tabular-nums text-[#171923]">
                               {booking.plateNumber}
@@ -287,6 +320,13 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
           </motion.div>
         )}
       </div>
+
+      <LiveRideTrackerModal
+        booking={trackedBooking}
+        canBroadcastGps={Boolean(trackedBooking?.syncedToCloud)}
+        viewerRole="customer"
+        onClose={() => setTrackedBookingId(null)}
+      />
     </div>
   );
 };

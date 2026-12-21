@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MapPin, X } from 'lucide-react';
+import { Loader2, LocateFixed, MapPin, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { TAMIL_NADU_LOCATIONS } from '../data/fleetData';
 
@@ -12,6 +12,48 @@ interface LocationInputProps {
   required?: boolean;
   iconColorClass?: string;
   inputClassName?: string;
+  enableCurrentLocation?: boolean;
+}
+
+async function reverseGeocode(lat: number, lon: number): Promise<string> {
+  const fallback = `Current Location (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5500);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=16`,
+      {
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/json',
+        },
+      }
+    );
+    window.clearTimeout(timer);
+    if (!res.ok) return fallback;
+    const data = (await res.json()) as {
+      address?: Record<string, string>;
+      display_name?: string;
+    };
+    const addr = data?.address;
+    if (addr) {
+      const parts = [
+        addr.suburb || addr.neighbourhood || addr.quarter || addr.road,
+        addr.city || addr.town || addr.village || addr.county || addr.state_district,
+        addr.state,
+      ].filter(Boolean);
+      const uniqueParts = Array.from(new Set(parts));
+      if (uniqueParts.length > 0) {
+        return uniqueParts.slice(0, 3).join(', ');
+      }
+    }
+    if (data?.display_name) {
+      return data.display_name.split(',').slice(0, 3).join(',').trim();
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export const LocationInput: React.FC<LocationInputProps> = ({
@@ -23,8 +65,11 @@ export const LocationInput: React.FC<LocationInputProps> = ({
   required = false,
   iconColorClass = 'text-[#6A4DF5]',
   inputClassName = '',
+  enableCurrentLocation = true,
 }) => {
   const [open, setOpen] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -55,10 +100,63 @@ export const LocationInput: React.FC<LocationInputProps> = ({
   );
 
   const handleSelect = (loc: string) => {
+    setGeoError(null);
     onChange(loc);
     setOpen(false);
     inputRef.current?.blur();
   };
+
+  const handleUseCurrentLocation = () => {
+    if (isLocating) return;
+    setGeoError(null);
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoError('Location service is not supported in this browser.');
+      setOpen(true);
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const resolved = await reverseGeocode(
+            pos.coords.latitude,
+            pos.coords.longitude
+          );
+          onChange(resolved);
+          setOpen(false);
+          inputRef.current?.blur();
+        } finally {
+          setIsLocating(false);
+        }
+      },
+      (err) => {
+        setIsLocating(false);
+        setOpen(true);
+        if (err.code === err.PERMISSION_DENIED) {
+          setGeoError('Location permission denied. Allow access or type manually.');
+        } else if (err.code === err.TIMEOUT) {
+          setGeoError('Location request timed out. Please try again.');
+        } else {
+          setGeoError('Unable to detect your location right now.');
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000,
+      }
+    );
+  };
+
+  const rightPaddingClass = enableCurrentLocation
+    ? value
+      ? 'pr-14'
+      : 'pr-9'
+    : value
+      ? 'pr-8'
+      : 'pr-3.5';
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -66,9 +164,7 @@ export const LocationInput: React.FC<LocationInputProps> = ({
         <MapPin
           className={`w-3.5 h-3.5 ${iconColorClass} absolute left-3.5 pointer-events-none shrink-0`}
         />
-        {prefix && (
-          <span className="sr-only">{prefix}</span>
-        )}
+        {prefix && <span className="sr-only">{prefix}</span>}
         <input
           ref={inputRef}
           id={id}
@@ -78,6 +174,7 @@ export const LocationInput: React.FC<LocationInputProps> = ({
           autoComplete="off"
           onFocus={() => setOpen(true)}
           onChange={(e) => {
+            setGeoError(null);
             onChange(e.target.value);
             if (!open) setOpen(true);
           }}
@@ -85,31 +182,53 @@ export const LocationInput: React.FC<LocationInputProps> = ({
             if (e.key === 'Escape') {
               setOpen(false);
               inputRef.current?.blur();
-            } else if (e.key === 'Enter' && open) {
-              if (trimmed) {
-                setOpen(false);
-              }
+            } else if (e.key === 'Enter' && open && trimmed) {
+              setOpen(false);
             }
           }}
           placeholder={placeholder}
-          className={`liquid-pill w-full h-10 pl-9 pr-8 rounded-full text-[13px] font-medium text-[#171923] placeholder:text-[#6E768A] focus:outline-none focus:ring-2 focus:ring-[#6A4DF5]/35 ${inputClassName}`}
+          className={`liquid-pill w-full h-10 pl-9 ${rightPaddingClass} rounded-full text-[13px] font-medium text-[#171923] placeholder:text-[#6E768A] focus:outline-none focus:ring-2 focus:ring-[#6A4DF5]/35 ${inputClassName}`}
         />
-        {value && (
-          <button
-            type="button"
-            tabIndex={-1}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              onChange('');
-              setOpen(true);
-              inputRef.current?.focus();
-            }}
-            className="absolute right-2.5 w-5 h-5 rounded-full flex items-center justify-center text-[#5D6579] hover:text-[#171923] hover:bg-white/70 transition-colors"
-            aria-label={`Clear ${prefix || 'location'}`}
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
+
+        <div className="absolute right-2 flex items-center gap-0.5">
+          {value && (
+            <button
+              type="button"
+              tabIndex={-1}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setGeoError(null);
+                onChange('');
+                setOpen(true);
+                inputRef.current?.focus();
+              }}
+              className="w-5 h-5 rounded-full flex items-center justify-center text-[#5D6579] hover:text-[#171923] hover:bg-white/70 transition-colors"
+              aria-label={`Clear ${prefix || 'location'}`}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {enableCurrentLocation && (
+            <button
+              type="button"
+              tabIndex={-1}
+              disabled={isLocating}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleUseCurrentLocation();
+              }}
+              className="w-6 h-6 rounded-full flex items-center justify-center text-[#6A4DF5] hover:bg-[#6A4DF5]/12 transition-colors disabled:opacity-60"
+              aria-label={`Use current location for ${prefix || 'location'}`}
+              title="Use current location"
+            >
+              {isLocating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       <AnimatePresence>
@@ -119,8 +238,42 @@ export const LocationInput: React.FC<LocationInputProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-[20px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_14px_34px_-10px_rgba(23,25,35,0.22)] p-1.5 max-h-56 overflow-y-auto"
+            className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-[20px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_14px_34px_-10px_rgba(23,25,35,0.22)] p-1.5 max-h-64 overflow-y-auto"
           >
+            {enableCurrentLocation && (
+              <button
+                type="button"
+                disabled={isLocating}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleUseCurrentLocation();
+                }}
+                className="w-full px-3 py-2.5 rounded-[14px] text-left text-[12.5px] font-semibold text-[#1E2230] bg-[#EDF7F6] hover:bg-[#DDF2F0] flex items-center gap-2.5 transition-colors mb-1 disabled:opacity-70"
+              >
+                <span className="w-7 h-7 rounded-full bg-[#38B2AE] text-white flex items-center justify-center shrink-0 shadow-xs">
+                  {isLocating ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <LocateFixed className="w-3.5 h-3.5" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block leading-tight text-[#171923]">
+                    {isLocating ? 'Detecting location...' : 'Use Current Location'}
+                  </span>
+                  <span className="block text-[11px] font-medium text-[#2D8E8A] leading-tight mt-0.5">
+                    Auto-fill using GPS
+                  </span>
+                </span>
+              </button>
+            )}
+
+            {geoError && (
+              <p className="mx-1 mb-1 px-2.5 py-1.5 rounded-xl bg-[#FFF1F2] text-[11.5px] font-medium text-[#C23E4B]">
+                {geoError}
+              </p>
+            )}
+
             {trimmed && !isExactPreset && (
               <button
                 type="button"

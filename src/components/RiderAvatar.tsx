@@ -3,11 +3,15 @@ import React from 'react';
 interface RiderAvatarProps {
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  photoUrl?: string | null;
+  displayName?: string | null;
 }
 
 export const RiderAvatar: React.FC<RiderAvatarProps> = ({
   size = 'md',
   className = '',
+  photoUrl,
+  displayName,
 }) => {
   const dims =
     size === 'sm'
@@ -15,6 +19,21 @@ export const RiderAvatar: React.FC<RiderAvatarProps> = ({
       : size === 'lg'
         ? 'w-16 h-16'
         : 'w-10 h-10';
+
+  if (photoUrl) {
+    return (
+      <div
+        className={`${dims} rounded-full overflow-hidden bg-white/80 ring-2 ring-white/90 shadow-[0_6px_16px_rgba(32,38,56,0.12)] shrink-0 ${className}`}
+      >
+        <img
+          src={photoUrl}
+          alt={displayName || 'Rider profile'}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

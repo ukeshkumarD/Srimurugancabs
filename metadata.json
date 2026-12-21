@@ -1,6 +1,6 @@
 {
   "name": "Sri Murugan Cabs",
   "description": "Ride Safe. Ride Smooth. Reach Happy. Book Sedans, SUVs, Innovas, and Tempo Travellers for local rides, outstation trips, airport transfers, and railway transfers across Tamil Nadu.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
