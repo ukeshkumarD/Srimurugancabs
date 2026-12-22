@@ -14,6 +14,7 @@ import { User as FirebaseUser } from 'firebase/auth';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { BookRideScreen } from './components/BookRideScreen';
 import { BookingModal } from './components/BookingModal';
+import { CabChatbot } from './components/CabChatbot';
 import { HistoryScreen } from './components/HistoryScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LoginScreen } from './components/LoginScreen';
@@ -891,6 +892,20 @@ export default function App() {
           onMarkAllRead={handleMarkAllRead}
           onSelectNotification={handleSelectNotification}
         />
+
+        {/* Floating SM Cabs Chat Assistant */}
+        {!bookingModalState.isOpen && !isNotificationsOpen && (
+          <CabChatbot
+            vehicles={vehicles}
+            activeBookingsCount={
+              mergedBookings.filter(
+                (b) => b.status === 'upcoming' || b.status === 'ongoing'
+              ).length
+            }
+            userDisplayName={authUser?.displayName}
+            onOpenBooking={() => handleOpenBookingModal(vehicles[0], 'local')}
+          />
+        )}
       </div>
     </MotionConfig>
   );

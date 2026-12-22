@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 
@@ -46,9 +47,8 @@ interface MuruganFlightOverlayProps {
 }
 
 /**
- * Full-viewport ~8-second blessing overlay that flies Lord Murugan on his
- * peacock into the center, holds gracefully with the transparent blessing
- * slogan "Murugan Thunai – Safe Journey Always!", and gently floats away.
+ * Full-viewport ~8-second blessing overlay rendered into document.body so it
+ * always appears cleanly above every modal, backdrop blur, or stacking context.
  */
 export const MuruganFlightOverlay: React.FC<MuruganFlightOverlayProps> = ({
   playKey,
@@ -64,12 +64,14 @@ export const MuruganFlightOverlay: React.FC<MuruganFlightOverlayProps> = ({
       () => {
         onDismiss();
       },
-      prefersReducedMotion ? 3200 : BLESSING_DURATION_MS
+      prefersReducedMotion ? 5000 : BLESSING_DURATION_MS
     );
     return () => window.clearTimeout(timer);
   }, [playKey, prefersReducedMotion, onDismiss]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {playKey > 0 && (
         <motion.div
@@ -77,13 +79,16 @@ export const MuruganFlightOverlay: React.FC<MuruganFlightOverlayProps> = ({
           role="status"
           aria-live="polite"
           aria-label={BLESSING_SLOGAN}
-          onClick={onDismiss}
-          className="fixed inset-0 z-[70] flex flex-col items-center justify-center px-5 overflow-hidden bg-[#161826]/48 backdrop-blur-md cursor-pointer"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismiss();
+          }}
+          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center px-5 overflow-hidden bg-[#121524]/58 backdrop-blur-md cursor-pointer"
           initial={{ opacity: 0 }}
           animate={{
             opacity: prefersReducedMotion ? 1 : [0, 1, 1, 0],
           }}
-          exit={{ opacity: 0 }}
+          exit={{ opacity: 0, transition: { duration: 0.25 } }}
           transition={
             prefersReducedMotion
               ? { duration: 0.25 }
@@ -262,7 +267,10 @@ export const MuruganFlightOverlay: React.FC<MuruganFlightOverlayProps> = ({
             <div className="mt-3.5 flex items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={onToggleMute}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleMute();
+                }}
                 aria-label={isMuted ? 'Unmute peacock call sound' : 'Mute peacock call sound'}
                 title={isMuted ? 'Unmute sound' : 'Mute sound'}
                 className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/14 hover:bg-white/24 border border-white/30 backdrop-blur-sm text-white transition-colors cursor-pointer"
@@ -275,7 +283,10 @@ export const MuruganFlightOverlay: React.FC<MuruganFlightOverlayProps> = ({
               </button>
               <button
                 type="button"
-                onClick={onDismiss}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDismiss();
+                }}
                 className="inline-flex items-center justify-center rounded-full bg-white/14 hover:bg-white/24 border border-white/30 backdrop-blur-sm px-4 h-8 text-[12px] font-semibold text-white transition-colors cursor-pointer"
               >
                 Continue to Booking Details
@@ -284,7 +295,8 @@ export const MuruganFlightOverlay: React.FC<MuruganFlightOverlayProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
 
@@ -358,7 +370,10 @@ export const MuruganConfirmedCrest: React.FC<MuruganConfirmedCrestProps> = ({
         {/* Floating Murugan on Peacock */}
         <motion.button
           type="button"
-          onClick={onReplay}
+          onClick={(e) => {
+            e.stopPropagation();
+            onReplay();
+          }}
           title="Replay blessing animation"
           whileTap={{ scale: 0.94 }}
           className="relative z-10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6A4DF5]/50 rounded-full"
@@ -397,14 +412,17 @@ export const MuruganConfirmedCrest: React.FC<MuruganConfirmedCrestProps> = ({
         </motion.button>
       </div>
 
-      {/* Permanent blessing slogan line + replay button */}
+      {/* Permanent blessing slogan line + reliable replay button */}
       <p className="mt-0.5 text-[12.5px] font-bold text-[#9A6808]">
         {BLESSING_SLOGAN}
       </p>
       <button
         type="button"
-        onClick={onReplay}
-        className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#5B45D6] hover:text-[#442EC4] transition-colors cursor-pointer"
+        onClick={(e) => {
+          e.stopPropagation();
+          onReplay();
+        }}
+        className="relative z-20 mt-1.5 inline-flex items-center gap-1.5 rounded-full px-3 h-7 text-[11.5px] font-semibold text-[#5B45D6] bg-white/55 hover:bg-white/80 active:scale-95 border border-white/80 transition-all cursor-pointer shadow-xs"
       >
         <RotateCcw className="w-3 h-3" />
         <span>Replay Blessing</span>

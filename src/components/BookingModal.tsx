@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -72,11 +72,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [flightPlayKey, setFlightPlayKey] = useState(0);
   const [isSoundMuted, setIsSoundMuted] = useState(false);
   const [swapCount, setSwapCount] = useState(0);
+  const playSeqRef = useRef(0);
+  const wasOpenRef = useRef(false);
 
   const triggerBlessing = useCallback(() => {
-    setFlightPlayKey(Date.now());
+    playSeqRef.current += 1;
+    setFlightPlayKey(playSeqRef.current);
     if (!isSoundMuted) {
-      playPeacockDoubleCall();
+      try {
+        playPeacockDoubleCall();
+      } catch {
+        // Never let audio issues block the visual blessing animation
+      }
     }
   }, [isSoundMuted]);
 
@@ -91,7 +98,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (nextMuted) {
       stopPeacockDoubleCall();
     } else {
-      playPeacockDoubleCall();
+      try {
+        playPeacockDoubleCall();
+      } catch {
+        // Ignore audio playback errors
+      }
     }
   }, [isSoundMuted]);
 
@@ -103,9 +114,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) {
+      wasOpenRef.current = false;
+      setFlightPlayKey(0);
       stopPeacockDoubleCall();
       return;
     }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     // Preload transparent Lord Murugan asset so the flying animation plays instantly
     const img = new Image();
     img.src = MURUGAN_FLYING_URL;
@@ -232,6 +248,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <motion.div
@@ -654,16 +671,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </form>
             )}
           </motion.div>
-          {confirmedBooking && (
-            <MuruganFlightOverlay
-              playKey={flightPlayKey}
-              isMuted={isSoundMuted}
-              onToggleMute={handleToggleMute}
-              onDismiss={handleDismissBlessing}
-            />
-          )}
         </motion.div>
       )}
     </AnimatePresence>
+    {isOpen && confirmedBooking && (
+      <MuruganFlightOverlay
+        playKey={flightPlayKey}
+        isMuted={isSoundMuted}
+        onToggleMute={handleToggleMute}
+        onDismiss={handleDismissBlessing}
+      />
+    )}
+    </>
   );
 };
